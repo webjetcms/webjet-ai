@@ -3,8 +3,6 @@
 All notable changes to this project are documented in this file. The project
 uses [Semantic Versioning](https://semver.org/).
 
-## Unreleased
-
 ## [2.2.0]
 
 ### Added
