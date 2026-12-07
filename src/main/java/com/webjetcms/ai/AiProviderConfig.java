@@ -5,6 +5,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -13,6 +14,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Immutable provider configuration resolved by the host application.
@@ -23,6 +26,9 @@ public final class AiProviderConfig {
     private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration DEFAULT_RESPONSE_TIMEOUT = Duration.ofMinutes(2);
     private static final long MAX_TIMEOUT_MILLIS = Integer.MAX_VALUE;
+    private static final int MAX_REDACTION_PASSES = 16;
+    private static final int MAX_JSON_ESCAPE_DEPTH = 8;
+    private static final Pattern JSON_ESCAPE = Pattern.compile("\\\\(?:[\"\\\\/bfnrt]|u[0-9a-fA-F]{4})");
     private static final AiProviderConfig EMPTY = builder(null).build();
 
     private final String apiKey;
@@ -120,19 +126,82 @@ public final class AiProviderConfig {
         return apiKey != null && apiKey.isBlank() == false;
     }
 
+    /** Removes credentials, discarding diagnostics that exceed bounded replacement or decoding passes. */
     String redactSensitiveValue(String value) {
         if (value == null) return null;
 
         List<String> sensitiveValues = sensitiveValues();
         String redacted = value;
-        String previous;
-        do {
-            previous = redacted;
+        for (int pass = 0; pass < MAX_REDACTION_PASSES; pass++) {
+            String previous = redacted;
             for (String sensitiveValue : sensitiveValues) {
                 redacted = redacted.replace(sensitiveValue, "");
             }
-        } while (redacted.equals(previous) == false);
-        return redacted;
+            redacted = redactJsonEscapedValues(redacted, sensitiveValues);
+            if (redacted.equals(previous)) return redacted;
+        }
+        return "";
+    }
+
+    /**
+     * Inspects decoded JSON escapes while removing their original character spans.
+     * This preserves diagnostic formatting and also covers malformed JSON fragments
+     * and nested JSON strings without trusting a parser to accept the whole response.
+     * Excessive escape nesting discards the diagnostic instead of exposing unchecked text.
+     */
+    private static String redactJsonEscapedValues(String value, List<String> sensitiveValues) {
+        if (value.indexOf('\\') < 0 || sensitiveValues.isEmpty()) return value;
+        String inspected = value;
+        int[] offsets = new int[value.length() + 1];
+        for (int index = 0; index < offsets.length; index++) offsets[index] = index;
+        boolean[] removed = null;
+        for (int depth = 0; ; depth++) {
+            Matcher escapes = JSON_ESCAPE.matcher(inspected);
+            if (escapes.find() == false) break;
+            if (depth == MAX_JSON_ESCAPE_DEPTH) return "";
+            StringBuilder decoded = new StringBuilder(inspected.length());
+            int[] decodedOffsets = new int[inspected.length() + 1];
+            int cursor = 0;
+            do {
+                while (cursor < escapes.start()) {
+                    decodedOffsets[decoded.length()] = offsets[cursor];
+                    decoded.append(inspected.charAt(cursor++));
+                }
+                decodedOffsets[decoded.length()] = offsets[cursor];
+                String escape = escapes.group();
+                decoded.append(switch (escape.charAt(1)) {
+                    case 'u' -> (char) Integer.parseInt(escape.substring(2), 16);
+                    case 'b' -> '\b';
+                    case 'f' -> '\f';
+                    case 'n' -> '\n';
+                    case 'r' -> '\r';
+                    case 't' -> '\t';
+                    default -> escape.charAt(1);
+                });
+                cursor = escapes.end();
+            } while (escapes.find());
+            while (cursor < inspected.length()) {
+                decodedOffsets[decoded.length()] = offsets[cursor];
+                decoded.append(inspected.charAt(cursor++));
+            }
+            decodedOffsets[decoded.length()] = offsets[cursor];
+            inspected = decoded.toString();
+            offsets = decodedOffsets;
+            for (String sensitiveValue : sensitiveValues) {
+                int start = inspected.indexOf(sensitiveValue);
+                while (start >= 0) {
+                    if (removed == null) removed = new boolean[value.length()];
+                    Arrays.fill(removed, offsets[start], offsets[start + sensitiveValue.length()], true);
+                    start = inspected.indexOf(sensitiveValue, start + 1);
+                }
+            }
+        }
+        if (removed == null) return value;
+        StringBuilder redacted = new StringBuilder(value.length());
+        for (int index = 0; index < value.length(); index++) {
+            if (removed[index] == false) redacted.append(value.charAt(index));
+        }
+        return redacted.toString();
     }
 
     boolean hasSensitiveValues() {

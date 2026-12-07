@@ -201,6 +201,7 @@ final class GeminiResponseParser {
             JsonNode parts = candidate.path("content").path("parts");
             if (parts.isArray()) {
                 for (JsonNode part : parts) {
+                    if (part.path("thought").asBoolean(false)) continue;
                     String delta = part.path("text").asText(null);
                     if (delta != null && delta.isEmpty() == false) {
                         text.append(delta);

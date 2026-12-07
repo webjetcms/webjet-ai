@@ -3,6 +3,20 @@
 All notable changes to this project are documented in this file. The project
 uses [Semantic Versioning](https://semver.org/).
 
+## [2.2.1]
+
+### Fixed
+
+- Provider exception redaction removes credentials represented with mixed JSON
+  escapes, including escaped slashes, ASCII Unicode escapes, and nested JSON strings.
+  Diagnostics are discarded if decoding or redaction exceeds its pass limit.
+- Gemini excludes intermediate thought text and images from completed responses
+  and streamed text, and rejects responses containing only thoughts.
+- OpenAI text streaming reports refusals as failures instead of returning an empty
+  successful response.
+- Local model downloads enforce a two-hour body-transfer deadline per attempt,
+  retry timed-out transfers, and remove partial downloads after failure.
+
 ## [2.2.0]
 
 ### Added
@@ -256,6 +270,7 @@ uses [Semantic Versioning](https://semver.org/).
 - Prompt-injection defense utilities.
 - Java 17 build, tests, API documentation, and Maven Central publication.
 
+[2.2.1]: https://github.com/webjetcms/webjet-ai/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/webjetcms/webjet-ai/compare/v2.1.2...v2.2.0
 [2.1.0]: https://github.com/webjetcms/webjet-ai/compare/v2.0.4...v2.1.0
 [2.0.4]: https://github.com/webjetcms/webjet-ai/releases/tag/v2.0.4
