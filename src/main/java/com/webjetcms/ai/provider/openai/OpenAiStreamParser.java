@@ -137,6 +137,9 @@ final class OpenAiStreamParser {
                 "response.completed", "response.failed", "response.incomplete" -> state.observe(chunk.path("response"), data);
             default -> { }
         }
+        if ("response.refusal.delta".equals(type) || "response.refusal.done".equals(type)) {
+            throw streamError("OpenAI refused the streaming request", data, null);
+        }
         if ("response.output_text.delta".equals(type)) {
             if (state.chat && (state.completed != null || chunk.path("delta").isTextual() == false)) {
                 throw streamError("OpenAI returned an invalid chat text delta", data, null);
@@ -152,6 +155,13 @@ final class OpenAiStreamParser {
             }
         } else if ("response.completed".equals(type)) {
             JsonNode response = chunk.path("response");
+            for (JsonNode output : response.path("output")) {
+                for (JsonNode content : output.path("content")) {
+                    if ("refusal".equals(content.path("type").asText())) {
+                        throw streamError("OpenAI refused the streaming request", data, null);
+                    }
+                }
+            }
             if (state.chat) {
                 AiResponse completed = OpenAiProvider.parseChatResponse(response, data, state.continuation);
                 if (state.completed != null || completed.text().equals(fullText.toString()) == false) {

@@ -1033,6 +1033,26 @@ class OpenAiProviderTest {
     }
 
     @Test
+    void rejectsStreamingRefusalsInsteadOfReturningAnEmptySuccess() {
+        String completion = """
+            event: response.completed
+            data: {"type":"response.completed","response":{"id":"resp_refused","status":"completed","output":[{"type":"message","content":[{"type":"refusal","refusal":"Cannot answer"}]}]}}
+
+            """;
+        for (String event : List.of("response.refusal.delta", "response.refusal.done", "")) {
+            String stream = event.isEmpty() ? completion
+                : "event: " + event + "\ndata: {\"type\":\"" + event
+                    + "\",\"delta\":\"Cannot answer\",\"refusal\":\"Cannot answer\"}\n\n" + completion;
+            List<String> deltas = new ArrayList<>();
+            AiProviderException failure = assertThrows(AiProviderException.class, () ->
+                OpenAiStreamParser.parse(new BufferedReader(new StringReader(stream)), deltas::add));
+            assertTrue(failure.getMessage().contains("refused"));
+            assertFalse(failure.retryable());
+            assertTrue(deltas.isEmpty());
+        }
+    }
+
+    @Test
     void surfacesIncompleteStreamingResponses() {
         String stream = """
             event: response.incomplete
