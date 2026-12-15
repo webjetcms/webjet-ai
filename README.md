@@ -42,10 +42,16 @@ need the core `webjet-ai` dependency shown above.
 
 ### Upgrading from 2.2.0
 
-Update `webjet-ai` and, if used, `webjet-ai-local` to `2.2.1`. The public Java
-API is unchanged. OpenAI streaming refusals now raise `AiProviderException`,
-and Gemini omits intermediate thought parts from generated output. See the
-[2.2.1 changelog](CHANGELOG.md#221) for the diagnostic and model download fixes.
+Update `webjet-ai` and, if used, `webjet-ai-local` to `2.2.1`. Existing tool
+constructors remain available. For Gemini tool results, pass the function name
+alongside the call ID with `new AiToolResult(call.callId(), call.name(), output)`.
+If you persist these records in a fixed schema or use record patterns, account
+for the new `name` component on `AiToolResult` and the new `name` and `cause`
+components on `AiToolStep.RejectedCall`. These fields also participate in equality.
+
+OpenAI streaming refusals now raise `AiProviderException`, and Gemini omits
+intermediate thought parts from generated output. See the
+[2.2.1 changelog](CHANGELOG.md#221) for tool recovery, diagnostics, and local download fixes.
 
 ### Upgrading from 2.1.x
 
@@ -183,6 +189,15 @@ Pass the returned call ID with the tool result and the response ID with the next
 request. Both [OpenAI Responses](docs/providers/openai.md#native-function-calling)
 and [Gemini Interactions](docs/providers/gemini.md#native-function-calling) implement
 this non-streaming API.
+
+For on-demand discovery, pass the current permitted catalog, its name accessor,
+the initially offered names, and the names from successful loads to
+`AiTool.selectOffered`. For a call rejected before execution,
+`step.correction(feedback)` returns `AiToolStep.ContinueWithResult` when both
+the call ID and the originating response ID are available. If either ID is
+missing or blank, it returns `AiToolStep.RepeatRequest`. For a repeat,
+submit the same input on its original continuation. Check the
+host's budget and cancellation state before sending either request.
 
 ### Validating tool arguments
 

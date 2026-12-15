@@ -61,6 +61,21 @@ final class GeminiInteractionsParser {
         AiToolCall call = null;
         AiToolStep.RejectedCall rejected = null;
         JsonNode steps = root.path("steps");
+        // A provider-rejected decision can end before Gemini emits a function_call step.
+        if ("failed".equals(root.path("status").textValue())) {
+            JsonNode errors = root.path("errors");
+            if ("interaction".equals(root.path("object").textValue())
+                    && errors.isArray() && errors.size() == 1
+                    && "malformed_tool_call".equals(errors.get(0).path("code").textValue())
+                    && hasOnlyInputOrThoughtSteps(steps)) {
+                if (reportRejectedCalls && root.path("usage").hasNonNull("total_tokens")) {
+                    var response = new AiResponse(null, List.of(), parseUsage(root.path("usage")), "malformed_tool_call", id);
+                    return new AiToolStep(response, null, new AiToolStep.RejectedCall(null, null, AiToolStep.RejectionCause.MALFORMED_TOOL_CALL));
+                }
+                throw new IOException("Gemini rejected a malformed tool call.");
+            }
+            throw new IOException("Gemini interaction ended with status failed.");
+        }
         if (steps.isArray() == false) {
             throw new IOException("Gemini interaction response does not contain a steps array.");
         }
@@ -80,7 +95,7 @@ final class GeminiInteractionsParser {
                 if (callId != null && !callId.isBlank() && arguments.isObject()) {
                     call = new AiToolCall(callId, name, arguments.toString());
                 } else if (reportRejectedCalls) {
-                    rejected = new AiToolStep.RejectedCall(callId);
+                    rejected = new AiToolStep.RejectedCall(callId, name);
                 } else {
                     throw new IOException("Gemini function calls require a call ID and a JSON arguments object.");
                 }
@@ -108,6 +123,16 @@ final class GeminiInteractionsParser {
             return new AiToolStep(new AiResponse(null, List.of(), parseUsage(root.path("usage")), "requires_action", id), null, rejected);
         }
         return new AiToolStep(response(text, root, id, call != null), call);
+    }
+
+    private static boolean hasOnlyInputOrThoughtSteps(JsonNode steps) {
+        if (steps.isMissingNode()) return true;
+        if (!steps.isArray()) return false;
+        for (JsonNode step : steps) {
+            String type = step.path("type").textValue();
+            if (!"user_input".equals(type) && !"thought".equals(type)) return false;
+        }
+        return true;
     }
 
     /**

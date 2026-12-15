@@ -323,6 +323,7 @@ class OpenAiProviderTest {
             assertEquals("resp_1", step.response().responseId());
             assertEquals(9, step.response().usage().totalTokens());
             assertEquals(missingId ? null : "call_1", step.rejectedCall().callId());
+            assertEquals(call.get("name").textValue(), step.rejectedCall().name());
         }
         call.put("status", "in_progress");
         assertToolStepRejected(request, root.toString(), "resp_1");

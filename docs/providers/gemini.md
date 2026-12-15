@@ -173,17 +173,25 @@ model that supports Interactions functions. Offer the current functions through
 The adapter asks for one function at a time and rejects parallel calls as a group.
 
 To continue, set `previousResponseId` to the returned interaction ID and supply
-`new AiToolResult(call.callId(), output)`. The adapter sends a `function_result`
-step. A result alone is sufficient. Offer tools again if the model can request
-another call. See the [shared API example](openai.md#native-function-calling)
+`new AiToolResult(call.callId(), call.name(), output)`. This sends both the
+call ID and the original function name. A result alone is sufficient. Offer
+tools again if the model can request another call. See the
+[shared API example](openai.md#native-function-calling)
 and [Gemini Interactions reference](https://aistudio.google.com/api-reference/interactions-api).
 
 Set `reportRejectedToolCalls(true)` to receive a rejected call when a single offered
 function in a `requires_action` interaction has a missing call ID or non-object
 arguments. The step retains the interaction ID and usage. If the call ID exists,
-return correction feedback as its result. If the call ID is missing, repeat the
-previous model request within the same attempt budget. Ambiguous interactions,
-multiple calls and unoffered functions still fail.
+return correction feedback using the rejected call’s ID and name. If the call
+ID is missing, repeat the previous model request within the same attempt budget.
+Ambiguous interactions, multiple calls and unoffered functions still fail.
+
+Gemini can return HTTP 200 with a failed interaction. If it reports a single
+`malformed_tool_call` error and a token total, an opted-in caller can recover
+when the steps are absent, empty, or contain only `user_input` and `thought`
+steps. The rejected step carries the interaction ID and token usage. Retry the
+original request within the caller's attempt budget, retaining its original
+continuation ID.
 
 ## Multimodal text request
 

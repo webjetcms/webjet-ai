@@ -5,8 +5,22 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [2.2.1]
 
+### Added
+
+- `AiToolStep.correction` prepares a tool result with validation feedback when
+  both the call ID and response ID are available. If either is missing, it
+  signals that the host should repeat its previous request. Rejected calls now
+  expose their cause.
+- `AiTool.selectOffered` selects direct and discovered tools from the host's
+  currently permitted catalog, preserving catalog order.
+
 ### Fixed
 
+- Opted-in Gemini tool steps retain usage and the interaction ID when a
+  `malformed_tool_call` failure contains only input or thought steps, or no steps.
+- Gemini tool continuations accept the original function name along with the call
+  ID so the Interactions API can match results to their calls. Rejected calls
+  also expose their function names for sending corrective feedback.
 - Provider exception redaction removes credentials represented with mixed JSON
   escapes, including escaped slashes, ASCII Unicode escapes, and nested JSON strings.
   Diagnostics are discarded if decoding or redaction exceeds its pass limit.
@@ -16,6 +30,14 @@ uses [Semantic Versioning](https://semver.org/).
   successful response.
 - Local model downloads enforce a two-hour body-transfer deadline per attempt,
   retry timed-out transfers, and remove partial downloads after failure.
+
+### Compatibility
+
+- The 2.2.0 constructors for `AiToolResult` and `AiToolStep.RejectedCall`
+  remain available. `AiToolResult` adds a `name` record component, and
+  `RejectedCall` adds `name` and `cause`. These components participate in
+  equality and record-based serialization. When reading a 2.2.0 rejected
+  call, the constructor infers its cause from the stored call ID.
 
 ## [2.2.0]
 

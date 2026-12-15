@@ -810,7 +810,7 @@ public final class OpenAiProvider implements AiProvider {
                     call = new AiToolCall(callId, name, output.path("arguments").textValue());
                 } catch (IllegalArgumentException invalid) {
                     if (!reportRejectedCalls) throw invalidResponse("Malformed OpenAI function call", response, invalid);
-                    rejected = new AiToolStep.RejectedCall(callId);
+                    rejected = new AiToolStep.RejectedCall(callId, name);
                 }
             } else if ("message".equals(type) == false && "reasoning".equals(type) == false) {
                 throw invalidResponse("OpenAI chat response contains an unsupported output action", response, null);

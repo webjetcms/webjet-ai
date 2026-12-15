@@ -2,6 +2,7 @@ package com.webjetcms.ai.provider.gemini;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -19,6 +20,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -31,6 +33,7 @@ import com.webjetcms.ai.AiLifecycleListener;
 import com.webjetcms.ai.AiTool;
 import com.webjetcms.ai.AiToolCall;
 import com.webjetcms.ai.AiToolResult;
+import com.webjetcms.ai.AiToolStep;
 import com.webjetcms.ai.AiOperation;
 import com.webjetcms.ai.AiProviderConfig;
 import com.webjetcms.ai.AiProviderException;
@@ -84,7 +87,7 @@ class GeminiChatTest {
             assertEquals("requires_action", step.response().finishReason());
             assertEquals(12, step.response().usage().totalTokens());
             var next = chat().previousResponseId(step.response().responseId()).userPrompt(null)
-                .toolResult(new AiToolResult(step.toolCall().callId(), "found")).build();
+                .toolResult(new AiToolResult(step.toolCall().callId(), step.toolCall().name(), "found")).build();
             var answer = client.executeToolStep("gemini", next, config);
             assertEquals("Hello", answer.response().text());
             assertNull(answer.toolCall());
@@ -94,9 +97,18 @@ class GeminiChatTest {
                 """), requests.get(0).required("tools"));
             assertEquals("turn-7", requests.get(1).required("previous_interaction_id").textValue());
             assertEquals(MAPPER.readTree("""
-                [{"type":"function_result","call_id":"call-7","result":"found"}]
+                [{"type":"function_result","call_id":"call-7","name":"lookup","result":[{"type":"text","text":"found"}]}]
                 """), requests.get(1).required("input"));
         } finally { server.stop(0); }
+    }
+
+    @Test
+    void preservesPayloadForLegacyIdOnlyResults() throws Exception {
+        var request = chat().previousResponseId("turn-7").userPrompt(null)
+            .toolResult(new AiToolResult("call-7", "found")).build();
+        assertEquals(MAPPER.readTree("""
+            [{"type":"function_result","call_id":"call-7","result":"found"}]
+            """), GeminiProvider.buildChatRequestBody(request, false).required("input"));
     }
 
     @Test
@@ -120,10 +132,58 @@ class GeminiChatTest {
         assertNull(rejected.response().text());
         assertNull(rejected.toolCall());
         assertEquals(missingId ? null : "call-7", rejected.rejectedCall().callId());
+        assertEquals("lookup", rejected.rejectedCall().name());
         for (String payload : List.of(pending(malformed + "," + CALL), pending(CALL + "," + malformed),
                 pending(malformed.replace("lookup", "other")), pending(malformed).replace("requires_action", "completed"),
                 pending(CALL.replace("\"key\":7", "\"key\":7,\"key\":9")))) {
             assertThrows(IOException.class, () -> GeminiInteractionsParser.parseStep(payload, ids::add, List.of(LOOKUP), true));
+        }
+    }
+
+    private static String malformedToolInteraction(String steps) {
+        return """
+            {"object":"interaction","id":"turn-7","status":"failed","errors":[{"code":"malformed_tool_call"}],
+             %s"usage":{"total_input_tokens":9,"total_output_tokens":3,"total_tokens":12,"total_thought_tokens":2}}
+            """.formatted(steps == null ? "" : "\"steps\":" + steps + ",");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"[]", """
+        [{"type":"user_input","content":[{"type":"text","text":"Find a record"}]},
+         {"type":"thought","signature":"signature","summary":[{"type":"text","text":"Considering a lookup"}]}]
+        """})
+    void reportsProviderRejectedDecisionBeforeAnyFunctionCallStep(String steps) throws IOException {
+        String failure = malformedToolInteraction(steps);
+        var ids = new ArrayList<String>();
+        var step = GeminiInteractionsParser.parseStep(failure, ids::add, List.of(LOOKUP), true);
+        assertEquals(List.of("turn-7"), ids);
+        assertEquals("turn-7", step.response().responseId());
+        assertEquals("malformed_tool_call", step.response().finishReason());
+        assertEquals(12, step.response().usage().totalTokens());
+        assertEquals(2L, step.response().usage().details().get("total_thought_tokens"));
+        assertNull(step.toolCall());
+        assertNull(step.rejectedCall().callId());
+        assertNull(step.rejectedCall().name());
+        assertEquals(AiToolStep.RejectionCause.MALFORMED_TOOL_CALL, step.rejectedCall().cause());
+        assertTrue(step.rejectedCall().reason().contains("malformed_tool_call"));
+        assertInstanceOf(AiToolStep.RepeatRequest.class, step.correction("regenerate"));
+        assertNull(step.response().text());
+
+        assertThrows(IOException.class, () -> GeminiInteractionsParser.parseStep(failure, ids::add, List.of(LOOKUP), false));
+    }
+
+    @Test
+    void rejectsAmbiguousOrInvalidFailedInteractions() {
+        String failure = malformedToolInteraction(null);
+        for (String invalid : List.of(failure.replace("malformed_tool_call", "other_failure"),
+                failure.replace("total_tokens", "unknown_tokens"), failure.replace("12", "-1"),
+                malformedToolInteraction("null"), malformedToolInteraction("[{}]"),
+                malformedToolInteraction("[{\"type\":\"thought\"}," + CALL + "]"),
+                malformedToolInteraction("[{\"type\":\"model_output\",\"content\":[]}]"),
+                malformedToolInteraction("[{\"type\":\"unknown\"}]"))) {
+            assertThrows(IOException.class,
+                () -> GeminiInteractionsParser.parseStep(invalid, AiLifecycleListener.none(), List.of(LOOKUP), true), invalid);
         }
     }
 
