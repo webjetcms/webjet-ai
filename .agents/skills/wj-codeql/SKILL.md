@@ -25,7 +25,7 @@ Always run `./ant/codeql.sh --agent` from the project root. Only open a browser 
 
 - Require the project's own `ant/codeql.sh`. If missing, stop without edits. Point to the WebJET [runner](../../../ant/codeql.sh), its [HTML renderer](../../../ant/codeql-report.py) and [setup instructions](../../../docs/sk/developer/backend/security.md). Explain how to place both files in the project's `ant/` directory and make the runner executable. Do not copy tools into the project.
 - Check that the local runner supports `--agent` before invoking it. Older copies may ignore arguments and launch the system browser. If unsupported, point to the updated runner.
-- The core runner needs Git, Bash, CodeQL CLI with query packs, Python 3, a JDK and Node.js for TypeScript. It scans the working tree including uncommitted changes and non-ignored new files. Each successful run replaces `report.html`, `java.sarif` and `javascript.sarif` in `build/codeql/` and prints the HTML path. Keep reports local and out of Git.
+- The core runner needs Git, Bash, CodeQL CLI with query packs, Python 3, a JDK and Node.js for TypeScript. It scans the working tree including uncommitted changes and non-ignored new files. Each successful run replaces `report.html` in `build/codeql/`, keeps only the SARIF files for languages analyzed in that run (`java.sarif`, `javascript.sarif` or both) and prints the HTML path. Languages without source code are skipped. Keep reports local and out of Git.
 
 ## Identify the selected findings
 

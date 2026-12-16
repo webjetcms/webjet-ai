@@ -59,6 +59,8 @@ def read_findings(directory, source, line, rule):
     covered = []
     for language in ("java", "javascript"):
         path = directory / f"{language}.sarif"
+        if not path.exists():
+            continue
         runs = json.loads(path.read_bytes())["runs"]
         if not runs:
             raise ValueError(f"No runs in {path}")
