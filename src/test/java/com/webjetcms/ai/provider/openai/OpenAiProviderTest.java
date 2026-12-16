@@ -1043,7 +1043,7 @@ class OpenAiProviderTest {
         for (String event : List.of("response.refusal.delta", "response.refusal.done", "")) {
             String stream = event.isEmpty() ? completion
                 : "event: " + event + "\ndata: {\"type\":\"" + event
-                    + "\",\"delta\":\"Cannot answer\",\"refusal\":\"Cannot answer\"}\n\n" + completion;
+                    + "\",\"delta\":\"Cannot answer\",\"refusal\":\"Cannot answer\"}\n\n";
             List<String> deltas = new ArrayList<>();
             AiProviderException failure = assertThrows(AiProviderException.class, () ->
                 OpenAiStreamParser.parse(new BufferedReader(new StringReader(stream)), deltas::add));
