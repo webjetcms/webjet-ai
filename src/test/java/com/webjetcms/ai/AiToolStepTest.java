@@ -32,6 +32,14 @@ class AiToolStepTest {
     }
 
     @Test
+    void rejectsCallIdsThatContradictTheRejectionCause() {
+        assertThrows(IllegalArgumentException.class, () ->
+            new AiToolStep.RejectedCall("call", "lookup", AiToolStep.RejectionCause.MISSING_CALL_ID));
+        assertThrows(IllegalArgumentException.class, () ->
+            new AiToolStep.RejectedCall("call", null, AiToolStep.RejectionCause.MALFORMED_TOOL_CALL));
+    }
+
+    @Test
     void restoresRejectedCallsSavedWithoutACause() throws IOException {
         var mapper = new ObjectMapper();
         var withId = mapper.readValue("{\"callId\":\"abc\"}", AiToolStep.RejectedCall.class);

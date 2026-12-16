@@ -107,10 +107,14 @@ public record AiToolStep(AiResponse response, AiToolCall toolCall, RejectedCall 
          * @param callId provider call ID, or {@code null} if none was supplied
          * @param name offered function name, or null when only the ID is supplied
          * @param cause provider rejection category, or null to infer it from the call ID
+         * @throws IllegalArgumentException if a non-blank call ID conflicts with the rejection cause
          */
         public RejectedCall {
             if (callId != null && callId.isBlank()) callId = null;
             if (cause == null) cause = callId == null ? RejectionCause.MISSING_CALL_ID : RejectionCause.INVALID_ARGUMENTS;
+            if (callId != null && cause != RejectionCause.INVALID_ARGUMENTS) {
+                throw new IllegalArgumentException("Unexpected call ID for rejection cause");
+            }
         }
 
         @Override
