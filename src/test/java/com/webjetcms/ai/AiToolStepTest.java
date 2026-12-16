@@ -2,6 +2,7 @@ package com.webjetcms.ai;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
@@ -29,6 +30,15 @@ class AiToolStepTest {
         assertEquals(AiToolStep.RejectionCause.MISSING_CALL_ID, missing.rejectedCall().cause());
         assertInstanceOf(AiToolStep.RepeatRequest.class, missing.correction("retry"));
         assertThrows(IllegalStateException.class, () -> new AiToolStep(response, null).correction("retry"));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = " ")
+    void correctsRejectedCallsWithMissingOrBlankNames(String name) {
+        var step = new AiToolStep(response, null, new AiToolStep.RejectedCall("call", name));
+        assertNull(step.rejectedCall().name());
+        assertEquals(new AiToolStep.ContinueWithResult("turn", new AiToolResult("call", "retry")), step.correction("retry"));
     }
 
     @Test

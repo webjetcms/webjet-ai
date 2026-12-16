@@ -103,7 +103,7 @@ public record AiToolStep(AiResponse response, AiToolCall toolCall, RejectedCall 
         }
 
         /**
-         * Normalizes a blank correlation ID and infers an omitted cause for legacy records.
+         * Normalizes a blank correlation ID or function name to null and infers an omitted cause for legacy records.
          * @param callId provider call ID, or {@code null} if none was supplied
          * @param name offered function name, or null when only the ID is supplied
          * @param cause provider rejection category, or null to infer it from the call ID
@@ -111,6 +111,7 @@ public record AiToolStep(AiResponse response, AiToolCall toolCall, RejectedCall 
          */
         public RejectedCall {
             if (callId != null && callId.isBlank()) callId = null;
+            if (name != null && name.isBlank()) name = null;
             if (cause == null) cause = callId == null ? RejectionCause.MISSING_CALL_ID : RejectionCause.INVALID_ARGUMENTS;
             if (callId != null && cause != RejectionCause.INVALID_ARGUMENTS) {
                 throw new IllegalArgumentException("Unexpected call ID for rejection cause");
