@@ -323,6 +323,7 @@ class OpenAiProviderTest {
             assertEquals("resp_1", step.response().responseId());
             assertEquals(9, step.response().usage().totalTokens());
             assertEquals(missingId ? null : "call_1", step.rejectedCall().callId());
+            assertEquals(call.get("name").textValue(), step.rejectedCall().name());
         }
         call.put("status", "in_progress");
         assertToolStepRejected(request, root.toString(), "resp_1");
@@ -1030,6 +1031,26 @@ class OpenAiProviderTest {
         assertEquals("Hello", result.text());
         assertEquals("completed", result.finishReason());
         assertEquals(7, result.usage().totalTokens());
+    }
+
+    @Test
+    void rejectsStreamingRefusalsInsteadOfReturningAnEmptySuccess() {
+        String completion = """
+            event: response.completed
+            data: {"type":"response.completed","response":{"id":"resp_refused","status":"completed","output":[{"type":"message","content":[{"type":"refusal","refusal":"Cannot answer"}]}]}}
+
+            """;
+        for (String event : List.of("response.refusal.delta", "response.refusal.done", "")) {
+            String stream = event.isEmpty() ? completion
+                : "event: " + event + "\ndata: {\"type\":\"" + event
+                    + "\",\"delta\":\"Cannot answer\",\"refusal\":\"Cannot answer\"}\n\n";
+            List<String> deltas = new ArrayList<>();
+            AiProviderException failure = assertThrows(AiProviderException.class, () ->
+                OpenAiStreamParser.parse(new BufferedReader(new StringReader(stream)), deltas::add));
+            assertTrue(failure.getMessage().contains("refused"));
+            assertFalse(failure.retryable());
+            assertTrue(deltas.isEmpty());
+        }
     }
 
     @Test

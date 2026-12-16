@@ -673,8 +673,14 @@ public final class GeminiProvider implements AiProvider {
             root.set("input", text);
         } else {
             ArrayNode input = root.putArray("input");
-            input.addObject().put("type", "function_result").put("call_id", request.toolResult().callId())
-                .put("result", request.toolResult().output());
+            var result = request.toolResult();
+            ObjectNode step = input.addObject().put("type", "function_result").put("call_id", result.callId());
+            if (result.name() != null) {
+                step.put("name", result.name());
+                step.putArray("result").addObject().put("type", "text").put("text", result.output());
+            } else {
+                step.put("result", result.output());
+            }
             if (!text.isEmpty()) input.addObject().put("type", "user_input").set("content", text);
         }
         return root;

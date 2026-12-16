@@ -14,6 +14,9 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Objects;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.zip.CRC32;
 
@@ -22,9 +25,16 @@ final class HttpDownloader {
     private final HttpClient client;
     private final int attempts;
     private final Sleeper sleeper;
+    private final long bodyTimeoutMillis;
 
     HttpDownloader(HttpClient client, int maximumAttempts, Sleeper sleeper) {
+        this(client, maximumAttempts, sleeper, Duration.ofHours(2));
+    }
+
+    HttpDownloader(HttpClient client, int maximumAttempts, Sleeper sleeper, Duration bodyTimeout) {
         if (maximumAttempts < 1) throw new IllegalArgumentException("Maximum attempts must be greater than zero");
+        bodyTimeoutMillis = Objects.requireNonNull(bodyTimeout, "bodyTimeout").toMillis();
+        if (bodyTimeoutMillis < 1) throw new IllegalArgumentException("Body timeout must be at least one millisecond");
         this.client = client;
         attempts = maximumAttempts;
         this.sleeper = sleeper;
@@ -77,7 +87,36 @@ final class HttpDownloader {
             long length = response.headers().firstValueAsLong("Content-Length").orElse(-1);
             if (length > request.expectedSize()) throw new IOException(sizeMessage(request, length, "Response is larger than expected"));
             if (length >= 0 && length < request.expectedSize()) throw retry(sizeMessage(request, length, "truncated response"), -1, null);
-            return copy(input, request);
+            return copyWithDeadline(input, request);
+        }
+    }
+
+    /** Bounds body transfer separately because the request timeout ends when headers arrive. */
+    private DownloadResult copyWithDeadline(InputStream input, DownloadRequest request) throws IOException {
+        var timer = Executors.newSingleThreadScheduledExecutor(action -> {
+            Thread thread = new Thread(action, "webjet-model-download-timeout");
+            thread.setDaemon(true);
+            return thread;
+        });
+        AtomicBoolean timedOut = new AtomicBoolean();
+        var deadline = timer.schedule(() -> {
+            timedOut.set(true);
+            try {
+                input.close();
+            } catch (IOException ignored) {
+                // Closing the body cancels its subscription and releases a blocked read.
+            }
+        }, bodyTimeoutMillis, TimeUnit.MILLISECONDS);
+        try {
+            DownloadResult result = copy(input, request);
+            if (timedOut.get()) throw retry("Download body timed out", -1, null);
+            return result;
+        } catch (IOException exception) {
+            if (timedOut.get()) throw retry("Download body timed out", -1, exception);
+            throw exception;
+        } finally {
+            deadline.cancel(false);
+            timer.shutdownNow();
         }
     }
 

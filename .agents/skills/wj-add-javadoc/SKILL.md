@@ -1,7 +1,7 @@
 ---
 name: wj-add-javadoc
 description: 'Add and review JavaDoc comments on Java classes and methods. Use when: adding missing class or method comments, auditing JavaDoc for wrong or missing @param/@return/@throws, ensuring English-only documentation, reviewing public API surface before merge. Skips trivial methods whose names are self-explanatory. Never adds inline comments inside method bodies.'
-argument-hint: 'Optionally specify scope, for example: "attached file", "files changed in PR", "all files in package com.webjetcms.ai".'
+argument-hint: 'Optionally specify scope, for example: "attached file", "files changed in PR", "all files in package sk.iway.iwcm.components.forms".'
 ---
 
 # wj-add-javadoc

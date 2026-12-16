@@ -3,6 +3,42 @@
 All notable changes to this project are documented in this file. The project
 uses [Semantic Versioning](https://semver.org/).
 
+## [2.2.1]
+
+### Added
+
+- `AiToolStep.correction` prepares a tool result with validation feedback when
+  both the call ID and response ID are available. If either is missing, it
+  signals that the host should repeat its previous request. Rejected calls now
+  expose their cause.
+- `AiTool.selectOffered` selects direct and discovered tools from the host's
+  currently permitted catalog, preserving catalog order.
+
+### Fixed
+
+- Opted-in Gemini tool steps retain usage and the interaction ID when a
+  `malformed_tool_call` failure contains only input or thought steps, or no steps.
+- Gemini tool continuations accept the original function name along with the call
+  ID so the Interactions API can match results to their calls. Rejected calls
+  also expose their function names for sending corrective feedback.
+- Provider exception redaction removes credentials represented with mixed JSON
+  escapes, including escaped slashes, ASCII Unicode escapes, and nested JSON strings.
+  Diagnostics are discarded if decoding or redaction exceeds its pass limit.
+- Gemini excludes intermediate thought text and images from completed responses
+  and streamed text, and rejects responses containing only thoughts.
+- OpenAI text streaming reports refusals as failures instead of returning an empty
+  successful response.
+- Local model downloads enforce a two-hour body-transfer deadline per attempt,
+  retry timed-out transfers, and remove partial downloads after failure.
+
+### Compatibility
+
+- The 2.2.0 constructors for `AiToolResult` and `AiToolStep.RejectedCall`
+  remain available. `AiToolResult` adds a `name` record component, and
+  `RejectedCall` adds `name` and `cause`. These components participate in
+  equality and record-based serialization. When reading a 2.2.0 rejected
+  call, the constructor infers its cause from the stored call ID.
+
 ## [2.2.0]
 
 ### Added
@@ -256,6 +292,7 @@ uses [Semantic Versioning](https://semver.org/).
 - Prompt-injection defense utilities.
 - Java 17 build, tests, API documentation, and Maven Central publication.
 
+[2.2.1]: https://github.com/webjetcms/webjet-ai/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/webjetcms/webjet-ai/compare/v2.1.2...v2.2.0
 [2.1.0]: https://github.com/webjetcms/webjet-ai/compare/v2.0.4...v2.1.0
 [2.0.4]: https://github.com/webjetcms/webjet-ai/releases/tag/v2.0.4

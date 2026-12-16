@@ -26,6 +26,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.webjetcms.ai.AiProvider;
@@ -285,6 +286,28 @@ class ProviderTransportTest {
                 "router-key",
                 trustedValue
             );
+        }
+    }
+
+    @Test
+    void providerExceptionsRedactJsonEscapedCredentialsInRawErrorBodies() throws Exception {
+        String payload = "{\"error\":{\"message\":\"Rejected api\\/secret and tenant\\u002Fsecret\"}}";
+        server.createContext("/escaped/models", exchange -> respond(exchange, 401, payload));
+        AiProviderConfig escapedConfig = AiProviderConfig.builder("api/secret")
+            .baseUri(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/escaped/"))
+            .allowInsecureHttpForLocalTesting()
+            .trustedHeader("X-Tenant", "tenant/secret")
+            .build();
+        try (OpenAiProvider openAi = new OpenAiProvider();
+             GeminiProvider gemini = new GeminiProvider();
+             OpenRouterProvider openRouter = new OpenRouterProvider()) {
+            for (AiProvider provider : List.of(openAi, gemini, openRouter)) {
+                AiProviderException failure = assertThrows(AiProviderException.class,
+                    () -> provider.listModels(escapedConfig));
+                assertRedacted(failure, "api/secret", "tenant/secret", "api\\/secret", "tenant\\u002Fsecret");
+                assertEquals("Rejected  and ", new ObjectMapper().readTree(failure.rawResponse())
+                    .path("error").path("message").textValue());
+            }
         }
     }
 

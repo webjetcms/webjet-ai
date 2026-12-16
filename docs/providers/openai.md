@@ -46,7 +46,7 @@ if (step.toolCall() != null) {
     String result = orderService.authorizeAndLookup(currentUser, call.arguments());
     AiRequest next = AiRequest.builder().operation(AiOperation.CHAT).model(model).store(true)
         .previousResponseId(step.response().responseId())
-        .toolResult(new AiToolResult(call.callId(), result)).build();
+        .toolResult(new AiToolResult(call.callId(), call.name(), result)).build();
     step = client.executeToolStep("openai", next, config);
 }
 String answer = step.response().text();

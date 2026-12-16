@@ -219,6 +219,44 @@ class GeminiResponseParserTest {
     }
 
     @Test
+    void excludesThoughtTextAndImagesFromBufferedAndStreamingOutput() throws Exception {
+        String payload = """
+            {"candidates":[{"content":{"parts":[
+              {"thought":true,"text":"Draft reasoning"},
+              {"thought":true,"inlineData":{"mimeType":"image/png","data":"ZHJhZnQ="}},
+              {"thought":false,"text":"Final answer"},
+              {"inlineData":{"mimeType":"image/png","data":"ZmluYWw="}}
+            ]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":2,"candidatesTokenCount":3,"thoughtsTokenCount":4,"totalTokenCount":9}}
+            """;
+        AiResponse buffered = GeminiResponseParser.parse(payload);
+        List<String> deltas = new ArrayList<>();
+        AiResponse streamed = GeminiResponseParser.parseStream(new BufferedReader(new StringReader(
+            "data: " + payload.replace("\n", "") + "\n\n")), deltas::add);
+
+        assertEquals(buffered, streamed);
+        assertEquals("Final answer", buffered.text());
+        assertEquals(List.of("Final answer"), deltas);
+        assertEquals(1, buffered.media().size());
+        assertArrayEquals("final".getBytes(StandardCharsets.UTF_8), buffered.media().get(0).data());
+        assertEquals(9, buffered.usage().totalTokens());
+        assertEquals(4, buffered.usage().details().get("thoughtsTokenCount"));
+    }
+
+    @Test
+    void rejectsThoughtOnlyResponsesWithoutDeliveringDraftOutput() {
+        String payload = """
+            {"candidates":[{"content":{"parts":[{"thought":true,"text":"Draft"},
+              {"thought":true,"inlineData":{"mimeType":"image/png","data":"ZHJhZnQ="}}
+            ]},"finishReason":"STOP"}]}
+            """;
+        List<String> deltas = new ArrayList<>();
+        assertThrows(IOException.class, () -> GeminiResponseParser.parse(payload));
+        assertThrows(IOException.class, () -> GeminiResponseParser.parseStream(new BufferedReader(new StringReader(
+            "data: " + payload.replace("\n", "") + "\n\n")), deltas::add));
+        assertTrue(deltas.isEmpty());
+    }
+
+    @Test
     void rejectsStreamWithoutTerminalStopResponse() {
         String payload = """
             data: {"candidates":[{"content":{"parts":[{"text":"partial"}]}}]}
