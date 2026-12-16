@@ -66,6 +66,8 @@ class AiProviderExceptionRedactionTest {
         String secret = "tenant/secret";
         for (AiProviderConfig config : new AiProviderConfig[] {
             AiProviderConfig.builder(secret).build(),
+            AiProviderConfig.builder(secret).trustedHeader("X-Tenant", "tenant").build(),
+            AiProviderConfig.builder(secret).trustedHeader("X-Tenant", "2").build(),
             AiProviderConfig.builder("api-key").trustedHeader("X-Tenant", secret).build()
         }) {
             String raw = "{\"error\":{\"message\":\"before " + encoded + " after\"},\"safe\":\"keep\"}";
