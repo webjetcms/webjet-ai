@@ -28,6 +28,7 @@ public final class AiProviderConfig {
     private static final long MAX_TIMEOUT_MILLIS = Integer.MAX_VALUE;
     private static final int MAX_REDACTION_PASSES = 16;
     private static final int MAX_JSON_ESCAPE_DEPTH = 8;
+    private static final int MAX_JSON_REDACTION_CHARS = 256 * 1024;
     private static final Pattern JSON_ESCAPE = Pattern.compile("\\\\(?:[\"\\\\/bfnrt]|u[0-9a-fA-F]{4})");
     private static final AiProviderConfig EMPTY = builder(null).build();
 
@@ -151,6 +152,7 @@ public final class AiProviderConfig {
      */
     private static String redactJsonEscapedValues(String value, List<String> sensitiveValues) {
         if (value.indexOf('\\') < 0 || sensitiveValues.isEmpty()) return value;
+        if (value.length() > MAX_JSON_REDACTION_CHARS) return "";
         String inspected = value;
         int[] offsets = new int[value.length() + 1];
         for (int index = 0; index < offsets.length; index++) offsets[index] = index;

@@ -19,6 +19,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 class AiProviderExceptionRedactionTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
+    @Test
+    void redactsEscapedDiagnosticsAtTheSizeLimitAndDiscardsLargerOnes() {
+        AiProviderConfig config = AiProviderConfig.builder("tenant/secret").build();
+        String escaped = "tenant\\/secret";
+        String padding = "a".repeat(256 * 1024 - escaped.length());
+        assertEquals(padding, config.redactSensitiveValue(padding + escaped));
+        assertEquals("", config.redactSensitiveValue(padding + escaped + "x"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"x", "u0074enant/secret"})
     void discardsExcessiveEscapeNestingWithinBoundedTime(String suffix) throws Exception {
