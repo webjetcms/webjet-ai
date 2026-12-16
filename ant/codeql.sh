@@ -47,7 +47,11 @@ for lang in "${languages[@]}"; do
         exit "$create_status"
     fi
 
-    codeql database analyze "$database" "codeql/$lang-queries:codeql-suites/$lang-code-scanning.qls" \
+    suite="$lang-code-scanning.qls"
+    if [[ "$lang" == "java" ]]; then
+        suite="java-security-and-quality.qls"
+    fi
+    codeql database analyze "$database" "codeql/$lang-queries:codeql-suites/$suite" \
         "codeql/$lang-queries:AlertSuppression.ql" --threads=4 \
         --format=sarifv2.1.0 --output="$work_dir/reports/$lang.sarif"
     reports+=("$work_dir/reports/$lang.sarif")
