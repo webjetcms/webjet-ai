@@ -41,7 +41,11 @@ public record AiToolStep(AiResponse response, AiToolCall toolCall, RejectedCall 
      * @param result named result containing the host's corrective feedback
      */
     public record ContinueWithResult(String previousResponseId, AiToolResult result) implements Recovery {
-        /** Validates the continuation pair. */
+        /**
+         * Validates the continuation pair.
+         * @param previousResponseId non-blank ID of the response that requested the tool call
+         * @param result non-null tool result containing the host's corrective feedback
+         */
         public ContinueWithResult {
             if (previousResponseId == null || previousResponseId.isBlank()) throw new IllegalArgumentException("Missing response ID");
             Objects.requireNonNull(result, "result");
