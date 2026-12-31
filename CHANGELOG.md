@@ -3,6 +3,14 @@
 All notable changes to this project are documented in this file. The project
 uses [Semantic Versioning](https://semver.org/).
 
+## [2.2.2]
+
+### Security
+
+- Updated Hugging Face Tokenizers and SentencePiece in `webjet-ai-local` from
+  DJL 0.36.0 to 0.39.0. Both now depend on `ai.djl:api` 0.39.0, which disables
+  loading bundled Java classes by default ([CVE-2026-158040](https://aws.amazon.com/security/security-bulletins/2026-238-aws/)).
+
 ## [2.2.1]
 
 ### Added
